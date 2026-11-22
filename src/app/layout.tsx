@@ -83,7 +83,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               "@context": "https://schema.org",
               "@type": "Organization",
               "url": "https://moviewrld.com",
-              "logo": "https://moviewrld.com/Logo.png",
+              "logo": "https://moviewrld.com/Logo2.png",
             }),
           }}
         />
