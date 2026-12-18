@@ -1,41 +1,82 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 
 export default function HeroSection({ heroMovie, heroTrailerKey }: { heroMovie: any, heroTrailerKey: string | null }) {
-  const [isMuted, setIsMuted] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+
+  const movieTitle = heroMovie?.title || heroMovie?.name || "Trending title";
+
+  // Lighter image than "original": plenty sharp for this card, much smaller download
+  const backdropUrl = heroMovie?.backdrop_path
+    ? `https://image.tmdb.org/t/p/w1280${heroMovie.backdrop_path}`
+    : null;
+
+  // Mute/unmute through the YouTube player itself, so the trailer doesn't restart
+  const toggleMute = () => {
+    const command = isMuted ? "unMute" : "mute";
+    iframeRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: "command", func: command, args: "" }),
+      "https://www.youtube.com"
+    );
+    setIsMuted(!isMuted);
+  };
 
   return (
     <section className="relative w-full max-w-7xl mx-auto mb-16 rounded-2xl overflow-hidden shadow-2xl bg-gray-900 flex flex-col md:aspect-video group">
       {/* Note: relative positioning ensures the mobile mute button stays anchored perfectly */}
       
       {/* Video Frame Holder */}
-      <div className="w-full aspect-video md:absolute md:inset-0 md:h-full">
-        {heroTrailerKey ? (
+      <div className="relative w-full aspect-video md:absolute md:inset-0 md:h-full">
+        {heroTrailerKey && isPlaying ? (
           <iframe
+            ref={iframeRef}
             className="w-full h-full object-cover pointer-events-none"
-            src={`https://www.youtube.com/embed/${heroTrailerKey}?autoplay=1&mute=${isMuted ? 1 : 0}&playsinline=1&loop=1&playlist=${heroTrailerKey}&controls=0&showinfo=0&rel=0`}
-            title="Trailer"
+            src={`https://www.youtube.com/embed/${heroTrailerKey}?autoplay=1&mute=0&playsinline=1&loop=1&playlist=${heroTrailerKey}&controls=0&showinfo=0&rel=0&enablejsapi=1`}
+            title={`${movieTitle} trailer`}
             allow="autoplay; encrypted-media; picture-in-picture"
             allowFullScreen
           ></iframe>
-        ) : heroMovie?.backdrop_path ? (
-          <img 
-            src={`https://image.tmdb.org/t/p/original${heroMovie.backdrop_path}`} 
-            alt={heroMovie.title}
-            className="w-full h-full object-cover opacity-60"
-          />
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-gray-500">
-            Trailer Unavailable
-          </div>
+          <>
+            {backdropUrl ? (
+              <img
+                src={backdropUrl}
+                alt={movieTitle}
+                fetchPriority="high"
+                className="w-full h-full object-cover opacity-60"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-gray-500">
+                Trailer Unavailable
+              </div>
+            )}
+
+            {/* Play button: the YouTube player only loads after the visitor taps this */}
+            {heroTrailerKey && (
+              <button
+                type="button"
+                onClick={() => setIsPlaying(true)}
+                aria-label={`Play ${movieTitle} trailer`}
+                className="absolute inset-0 z-20 flex items-center justify-center cursor-pointer"
+              >
+                <span className="flex items-center justify-center w-20 h-20 md:w-24 md:h-24 rounded-full bg-purple-600/90 hover:bg-purple-500 text-white shadow-2xl border border-white/20 backdrop-blur-md transition-all group-hover:scale-110">
+                  <svg className="w-9 h-9 md:w-11 md:h-11 ml-1" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                </span>
+              </button>
+            )}
+          </>
         )}
       </div>
 
-      {/* Unmute/Mute Toggle Button */}
-      {heroTrailerKey && (
+      {/* Unmute/Mute Toggle Button (only while the trailer is playing) */}
+      {heroTrailerKey && isPlaying && (
         <button
-          onClick={() => setIsMuted(!isMuted)}
+          onClick={toggleMute}
           className="absolute top-4 right-4 z-20 bg-black/40 hover:bg-black/80 text-white p-3 rounded-full backdrop-blur-md transition-all border border-white/10 shadow-xl pointer-events-auto"
           aria-label={isMuted ? "Unmute" : "Mute"}
         >

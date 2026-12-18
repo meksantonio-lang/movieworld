@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { notFound } from "next/navigation";
 import BookmarkButton from "@/components/BookmarkButton";
 import { getMediaDetails, getMediaCast, getMediaTrailer } from "@/lib/tmdb";
 import { supabase } from "@/lib/supabaseClient";
@@ -10,9 +11,22 @@ import AdBanner from "@/components/AdBanner"; // ✅ ADDED ADBANNER IMPORT
 
 export const dynamic = "force-dynamic";
 
+// 💰 Replace with your real AdSense ad unit slot ID once you're approved
+const REVIEW_AD_SLOT = "YOUR_SLOT_ID";
+
 type PageProps = {
   params: Promise<{ category: string; id: string }>;
 };
+
+// ⭐ Reads a score like "Rating: 8/10" (or "7.5/10") from the review text.
+// Returns null if no valid score is found, so the schema simply skips it.
+function extractReviewScore(reviewText: string | null): number | null {
+  if (!reviewText) return null;
+  const match = reviewText.match(/rating:?\s*(\d+(?:\.\d+)?)\s*\/\s*10/i);
+  if (!match) return null;
+  const score = parseFloat(match[1]);
+  return score >= 0 && score <= 10 ? score : null;
+}
 
 // ✅ 1. DYNAMIC METADATA GENERATOR (Next.js 15 Async Params)
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -75,7 +89,13 @@ export default async function MediaPage({ params }: PageProps) {
     supabase.from("admin_reviews").select("review_text").eq("media_id", mediaId).single(),
   ]);
 
+  // If TMDB has nothing for this ID, show a proper 404 instead of crashing
+  if (!details) {
+    notFound();
+  }
+
   const adminReview = adminReviewResult.data?.review_text || null;
+  const adminReviewScore = extractReviewScore(adminReview);
 
   // 2. Format details
   const title = details.title || details.name;
@@ -103,6 +123,30 @@ export default async function MediaPage({ params }: PageProps) {
       }))
     : undefined;
 
+  // ⭐ Only report a rating when TMDB actually has votes (no made-up counts)
+  const voteCount = Number(details.vote_count) || 0;
+  const voteAverage = Number(details.vote_average) || 0;
+  const aggregateRating =
+    voteCount > 0 && voteAverage > 0
+      ? {
+          "@type": "AggregateRating",
+          "ratingValue": voteAverage,
+          "bestRating": 10,
+          "ratingCount": voteCount
+        }
+      : undefined;
+
+  // ⭐ Moviewrld's own score, only included when one was found in the review text
+  const reviewRating =
+    adminReviewScore !== null
+      ? {
+          "@type": "Rating",
+          "ratingValue": adminReviewScore,
+          "bestRating": 10,
+          "worstRating": 0
+        }
+      : undefined;
+
   return (
     <main className="min-h-screen bg-gray-950 pb-20">
       
@@ -119,12 +163,7 @@ export default async function MediaPage({ params }: PageProps) {
             "dateCreated": year,
             "genre": genres,
             "actor": structuredActors,
-            "aggregateRating": details.vote_average ? {
-              "@type": "AggregateRating",
-              "ratingValue": details.vote_average,
-              "bestRating": "10",
-              "ratingCount": details.vote_count || 1
-            } : undefined
+            "aggregateRating": aggregateRating
           }),
         }}
       />
@@ -148,7 +187,7 @@ export default async function MediaPage({ params }: PageProps) {
           {/* DETAILS & LIKE BUTTON */}
           <div className="flex flex-col justify-end pt-4 md:pt-16">
             <div className="flex flex-wrap items-center gap-4 mb-8">
-              <LikeButton mediaId={mediaId} />
+              <LikeButton mediaId={mediaId} mediaType={tmdbType} />
               <BookmarkButton 
                 media={{
                   id: mediaId,
@@ -208,7 +247,7 @@ export default async function MediaPage({ params }: PageProps) {
             
             {/* ✅ CONDITIONAL ADSENSE BANNER */}
             <div className="mb-8">
-               <AdBanner adSlot="YOUR_SLOT_ID" />
+               <AdBanner adSlot={REVIEW_AD_SLOT} />
             </div>
 
             <div className="bg-gradient-to-br from-purple-900/30 via-gray-900 to-gray-900 border border-purple-500/30 rounded-2xl p-6 md:p-8 shadow-xl">
@@ -220,6 +259,7 @@ export default async function MediaPage({ params }: PageProps) {
                   __html: JSON.stringify({
                     "@context": "https://schema.org",
                     "@type": "Review",
+                    "name": `${title} review by Moviewrld`,
                     "itemReviewed": {
                       "@type": tmdbType === "movie" ? "Movie" : "TVSeries",
                       "name": title
@@ -228,6 +268,7 @@ export default async function MediaPage({ params }: PageProps) {
                       "@type": "Organization",
                       "name": "Moviewrld"
                     },
+                    "reviewRating": reviewRating,
                     "reviewBody": adminReview,
                     "publisher": {
                       "@type": "Organization",
@@ -295,7 +336,7 @@ export default async function MediaPage({ params }: PageProps) {
         {/* COMMUNITY REVIEW SECTION */}
         <div className="mt-24">
           <RelatedScoops mediaId={mediaId} />
-          <CommentSection mediaId={mediaId} />
+          <CommentSection mediaId={mediaId} mediaType={tmdbType} />
         </div>
 
       </div>

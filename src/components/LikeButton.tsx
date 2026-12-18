@@ -5,109 +5,100 @@ import { supabase } from "@/lib/supabaseClient";
 
 interface LikeButtonProps {
   mediaId: number;
+  mediaType: "movie" | "tv";
 }
 
-export default function LikeButton({ mediaId }: LikeButtonProps) {
-  const [likes, setLikes] = useState(0);
-  const [dislikes, setDislikes] = useState(0);
-  const [userReaction, setUserReaction] = useState<'like' | 'dislike' | null>(null);
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  // 1. Generate or retrieve a unique device ID
-  useEffect(() => {
+// Gets (or creates) a unique device ID. Falls back to a temporary one if storage is blocked.
+function getSessionId(): string {
+  try {
     let id = localStorage.getItem("mw_session_id");
     if (!id) {
       id = crypto.randomUUID();
       localStorage.setItem("mw_session_id", id);
     }
+    return id;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+
+export default function LikeButton({ mediaId, mediaType }: LikeButtonProps) {
+  const [likes, setLikes] = useState(0);
+  const [dislikes, setDislikes] = useState(0);
+  const [userReaction, setUserReaction] = useState<'like' | 'dislike' | null>(null);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // 1. Get the device ID, then load reactions for this title
+  useEffect(() => {
+    const id = getSessionId();
     setSessionId(id);
     fetchReactions(id);
-  }, [mediaId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mediaId, mediaType]);
 
-  // 2. Fetch total likes/dislikes and check if THIS user reacted
+  // 2. Fetch total likes/dislikes and check if THIS device reacted
   const fetchReactions = async (userSession: string) => {
-    // Get total likes
+    // Filter by BOTH id and type, because a movie and a TV show can share the same TMDB id
     const { count: likesCount } = await supabase
       .from("likes")
       .select("*", { count: "exact", head: true })
       .eq("media_id", mediaId)
-      .eq("is_dislike", false); // Default likes are false
-    
-    // Get total dislikes
+      .eq("media_type", mediaType)
+      .eq("is_dislike", false);
+
     const { count: dislikesCount } = await supabase
       .from("likes")
       .select("*", { count: "exact", head: true })
       .eq("media_id", mediaId)
+      .eq("media_type", mediaType)
       .eq("is_dislike", true);
 
     setLikes(likesCount || 0);
     setDislikes(dislikesCount || 0);
 
-    // Check if this specific session has a reaction
+    // Check if this specific device has a reaction
     const { data } = await supabase
       .from("likes")
       .select("is_dislike")
       .eq("media_id", mediaId)
+      .eq("media_type", mediaType)
       .eq("user_session_id", userSession)
-      .single();
+      .maybeSingle();
 
-    if (data) {
-      setUserReaction(data.is_dislike ? 'dislike' : 'like');
-    }
+    setUserReaction(data ? (data.is_dislike ? "dislike" : "like") : null);
     setIsLoading(false);
   };
 
-  // 3. Handle the Reaction Toggle (Optimistic UI)
+  // 3. Handle the reaction toggle (optimistic UI, saved through the set_reaction function)
   const handleReaction = async (type: 'like' | 'dislike') => {
-    if (!sessionId || isLoading) return;
-    
-    const isCurrentlyLike = userReaction === 'like';
-    const isCurrentlyDislike = userReaction === 'dislike';
-    const isTargetDislike = type === 'dislike';
+    if (!sessionId || isLoading || isSaving) return;
 
-    // Optimistic UI Update (Instant front-end change)
-    if (userReaction === type) {
-      // Removing their current reaction completely
-      setUserReaction(null);
-      if (type === 'like') setLikes((prev) => prev - 1);
-      if (type === 'dislike') setDislikes((prev) => prev - 1);
-      
-      await supabase
-        .from("likes")
-        .delete()
-        .eq("media_id", mediaId)
-        .eq("user_session_id", sessionId);
-    } else {
-      // Switching reaction or adding for the first time
-      setUserReaction(type);
-      
-      if (type === 'like') {
-        setLikes((prev) => prev + 1);
-        if (isCurrentlyDislike) setDislikes((prev) => prev - 1);
-      } else {
-        setDislikes((prev) => prev + 1);
-        if (isCurrentlyLike) setLikes((prev) => prev - 1);
-      }
+    const previous = userReaction;
+    const next = previous === type ? null : type; // clicking the same button again removes it
 
-      if (isCurrentlyLike || isCurrentlyDislike) {
-        // Update existing row
-        await supabase
-          .from("likes")
-          .update({ is_dislike: isTargetDislike })
-          .eq("media_id", mediaId)
-          .eq("user_session_id", sessionId);
-      } else {
-        // Insert brand new row
-        await supabase
-          .from("likes")
-          .insert({ 
-            media_id: mediaId, 
-            user_session_id: sessionId, 
-            is_dislike: isTargetDislike 
-          });
-      }
+    // Instant front-end update
+    setUserReaction(next);
+    if (previous === 'like') setLikes((prev) => prev - 1);
+    if (previous === 'dislike') setDislikes((prev) => prev - 1);
+    if (next === 'like') setLikes((prev) => prev + 1);
+    if (next === 'dislike') setDislikes((prev) => prev + 1);
+
+    setIsSaving(true);
+    const { error } = await supabase.rpc("set_reaction", {
+      p_media_id: mediaId,
+      p_media_type: mediaType,
+      p_session_id: sessionId,
+      p_reaction: next ?? "none",
+    });
+
+    if (error) {
+      console.error("Failed to save reaction:", error);
+      // Put the button back to what the database really says
+      await fetchReactions(sessionId);
     }
+    setIsSaving(false);
   };
 
   return (

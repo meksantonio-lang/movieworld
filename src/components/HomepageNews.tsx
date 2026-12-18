@@ -6,6 +6,24 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
+type PostType = "matchup" | "comparison" | "news";
+
+// Same logic as NewsGrid.tsx: works out the post type from the title prefix.
+// If you later add a "post_type" column in Supabase, change this function only
+// (in both files).
+function getPostType(title: string): PostType {
+  const t = (title || "").trim().toLowerCase();
+  if (t.startsWith("matchup")) return "matchup";
+  if (t.startsWith("comparison")) return "comparison";
+  return "news";
+}
+
+const BADGE_STYLES: Record<PostType, string> = {
+  matchup: "bg-orange-600",
+  comparison: "bg-sky-600",
+  news: "bg-pink-600",
+};
+
 export default async function HomepageNews() {
   // Removed the category filter so it grabs the absolute latest 3 scoops across all categories!
   const { data: news, error } = await supabase
@@ -19,7 +37,7 @@ export default async function HomepageNews() {
       <section className="w-full max-w-7xl mx-auto px-4 py-8">
         <h2 className="text-3xl font-bold text-white tracking-tight mb-6">Trending News</h2>
         <div className="text-purple-400 bg-purple-950/20 p-6 rounded-xl border border-purple-900/50">
-          Waiting for the latest scoops... Run your sync API!
+          No scoops yet. Check back soon!
         </div>
       </section>
     );
@@ -43,7 +61,16 @@ export default async function HomepageNews() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {news.map((item) => {
           const displayImage = item.cover_image || item.image_url;
+          const postType = getPostType(item.title);
           const isExclusive = item.is_manual_entry === true;
+
+          // Main badge: Matchup / Comparison, otherwise the category
+          const badgeLabel =
+            postType === "matchup"
+              ? "Matchup"
+              : postType === "comparison"
+              ? "Comparison"
+              : item.category;
 
           return (
             <Link href={`/feed/${item.slug}`} key={item.id} className="group cursor-pointer flex flex-col bg-purple-950/20 rounded-xl overflow-hidden border border-purple-900/50 hover:border-pink-500/50 transition-colors">
@@ -52,6 +79,7 @@ export default async function HomepageNews() {
                   <img 
                     src={displayImage} 
                     alt={item.title} 
+                    loading="lazy"
                     className="object-contain w-full h-full group-hover:scale-105 transition-transform duration-500"
                   />
                 ) : (
@@ -61,14 +89,22 @@ export default async function HomepageNews() {
                 )}
                 
                 <div className="absolute top-3 left-3 flex flex-col gap-2 z-10">
-                  <span className="bg-pink-600 text-white text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-lg w-max">
-                    {item.category}
+                  <span className={`${BADGE_STYLES[postType]} text-white text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-lg w-max`}>
+                    {badgeLabel}
                   </span>
                   
-                  {isExclusive && (
-                     <span className="bg-purple-600 text-white text-[10px] font-bold px-2 py-1 rounded w-max border border-purple-400/50">
-                       EXCLUSIVE
-                     </span>
+                  {/* Matchups & comparisons show their category here;
+                      EXCLUSIVE is kept only for manual news posts */}
+                  {postType !== "news" ? (
+                    <span className="bg-gray-900/80 text-gray-200 text-[10px] font-bold px-2 py-1 rounded w-max border border-white/10 uppercase">
+                      {item.category}
+                    </span>
+                  ) : (
+                    isExclusive && (
+                      <span className="bg-purple-600 text-white text-[10px] font-bold px-2 py-1 rounded w-max border border-purple-400/50">
+                        EXCLUSIVE
+                      </span>
+                    )
                   )}
                 </div>
               </div>

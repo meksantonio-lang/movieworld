@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabaseClient";
 
 interface Comment {
   id: number;
   media_id: number;
+  media_type?: string;
   user_name: string;
   comment_text: string;
   parent_id: number | null;
@@ -17,20 +18,26 @@ const PROMPTS = [
   "Masterpiece or overrated? Drop your honest review...",
   "Did this live up to the hype? Let the community know.",
   "Who was the absolute MVP of this title? Share your thoughts.",
-  "Do you agree with the official MovieWorld rating? Sound off below.",
+  "Do you agree with the official Moviewrld rating? Sound off below.",
   "What was the most unforgettable moment? Review it here."
 ];
 
-export default function CommentSection({ mediaId }: { mediaId: number }) {
+export default function CommentSection({
+  mediaId,
+  mediaType,
+}: {
+  mediaId: number;
+  mediaType: "movie" | "tv";
+}) {
   const [comments, setComments] = useState<Comment[]>([]);
   const [newComment, setNewComment] = useState("");
   const [userName, setUserName] = useState("");
-  
+
   // New Rating & Prompt State
   const [rating, setRating] = useState(0);
   const [hoverRating, setHoverRating] = useState(0);
   const [prompt, setPrompt] = useState(PROMPTS[0]);
-  
+
   // Track which comment ID a user is replying to
   const [replyToId, setReplyToId] = useState<number | null>(null);
   const [replyText, setReplyText] = useState("");
@@ -38,24 +45,43 @@ export default function CommentSection({ mediaId }: { mediaId: number }) {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+
+  // Used by the "Write the first review" button
+  const reviewBoxRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     // Set a random engaging prompt
     setPrompt(PROMPTS[Math.floor(Math.random() * PROMPTS.length)]);
     fetchComments();
-  }, [mediaId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mediaId, mediaType]);
 
   const fetchComments = async () => {
+    setIsLoading(true);
+    setLoadError(false);
+
+    // Filter by BOTH id and type, because a movie and a TV show can share the same TMDB id
     const { data, error } = await supabase
       .from("comments")
       .select("*")
       .eq("media_id", mediaId)
-      .order("created_at", { ascending: true }); 
+      .eq("media_type", mediaType)
+      .order("created_at", { ascending: true });
 
     if (!error && data) {
       setComments(data);
+    } else {
+      console.error("Failed to load comments:", error);
+      setLoadError(true);
     }
     setIsLoading(false);
+  };
+
+  // Scrolls to the review form and focuses the text box
+  const focusReviewBox = () => {
+    reviewBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    reviewBoxRef.current?.focus({ preventScroll: true });
   };
 
   // Handle posting a main top-level review WITH 5-Star Logic
@@ -64,13 +90,14 @@ export default function CommentSection({ mediaId }: { mediaId: number }) {
     if (!newComment.trim() || rating === 0) return; // Prevent submission without a rating
 
     setIsSubmitting(true);
-    
+
     // Core Logic: 3+ Stars = Like, 1-2 Stars = Dislike
     const isLike = rating >= 3;
     const isDislike = rating < 3;
 
     const { error } = await supabase.from("comments").insert({
       media_id: mediaId,
+      media_type: mediaType,
       user_name: userName.trim() || "Anonymous",
       comment_text: newComment.trim(),
       parent_id: null,
@@ -98,6 +125,7 @@ export default function CommentSection({ mediaId }: { mediaId: number }) {
     setIsSubmitting(true);
     const { error } = await supabase.from("comments").insert({
       media_id: mediaId,
+      media_type: mediaType,
       user_name: replyUserName.trim() || "Anonymous",
       comment_text: replyText.trim(),
       parent_id: parentId,
@@ -106,14 +134,14 @@ export default function CommentSection({ mediaId }: { mediaId: number }) {
     if (!error) {
       setReplyText("");
       setReplyUserName("");
-      setReplyToId(null); 
+      setReplyToId(null);
       fetchComments();
     }
     setIsSubmitting(false);
   };
 
   const rootComments = comments.filter((c) => c.parent_id === null);
-  const getRepliesForForParent = (parentId: number) => 
+  const getRepliesForForParent = (parentId: number) =>
     comments.filter((c) => c.parent_id === parentId);
 
   return (
@@ -127,7 +155,7 @@ export default function CommentSection({ mediaId }: { mediaId: number }) {
 
       {/* Main Comment Box with 5-Star Integration */}
       <form onSubmit={handlePostComment} className="mb-10 flex flex-col gap-4">
-        
+
         {/* ⭐ STAR RATING UI */}
         <div className="flex items-center gap-2 mb-2">
           <span className="text-sm font-semibold text-gray-300 mr-2 uppercase tracking-widest">
@@ -137,6 +165,7 @@ export default function CommentSection({ mediaId }: { mediaId: number }) {
             <button
               key={star}
               type="button"
+              aria-label={`Rate ${star} star${star > 1 ? "s" : ""}`}
               className="focus:outline-none transition-transform hover:scale-110"
               onMouseEnter={() => setHoverRating(star)}
               onMouseLeave={() => setHoverRating(0)}
@@ -172,6 +201,7 @@ export default function CommentSection({ mediaId }: { mediaId: number }) {
           className="w-full md:w-1/3 bg-gray-950 text-white px-4 py-3 rounded-lg border border-gray-800 focus:border-purple-500 focus:outline-none transition-colors"
         />
         <textarea
+          ref={reviewBoxRef}
           placeholder="What did you think of this title?"
           value={newComment}
           onChange={(e) => setNewComment(e.target.value)}
@@ -179,7 +209,7 @@ export default function CommentSection({ mediaId }: { mediaId: number }) {
           required
           className="w-full bg-gray-950 text-white px-4 py-3 rounded-lg border border-gray-800 focus:border-purple-500 focus:outline-none transition-colors resize-none"
         ></textarea>
-        
+
         <div className="flex items-center justify-between">
           <span className="text-xs text-gray-500">
             *Requires a star rating to post
@@ -194,12 +224,50 @@ export default function CommentSection({ mediaId }: { mediaId: number }) {
         </div>
       </form>
 
-      {/* Comments Thread Layout (Untouched to preserve your hard work) */}
+      {/* Comments Thread Layout */}
       <div className="space-y-6">
         {isLoading ? (
-          <p className="text-gray-500 animate-pulse">Loading reviews...</p>
+          // Text-free placeholder cards, so crawlers never see "Loading reviews..."
+          <div aria-busy="true" className="space-y-4">
+            {[0, 1].map((i) => (
+              <div
+                key={i}
+                aria-hidden="true"
+                className="bg-gray-950/40 p-5 rounded-xl border border-white/5 animate-pulse"
+              >
+                <div className="h-4 w-32 bg-gray-800 rounded mb-4" />
+                <div className="h-3 w-full bg-gray-800 rounded mb-2" />
+                <div className="h-3 w-2/3 bg-gray-800 rounded" />
+              </div>
+            ))}
+          </div>
+        ) : loadError ? (
+          <div className="bg-gray-950/40 border border-red-900/40 rounded-xl p-6 text-center">
+            <p className="text-gray-300 font-medium mb-3">
+              Couldn&apos;t load reviews right now.
+            </p>
+            <button
+              type="button"
+              onClick={fetchComments}
+              className="bg-purple-600 hover:bg-purple-700 text-white text-sm font-bold py-2 px-5 rounded-lg transition-colors"
+            >
+              Retry
+            </button>
+          </div>
         ) : rootComments.length === 0 ? (
-          <p className="text-gray-500 italic">No reviews yet. Be the first to share your thoughts!</p>
+          <div className="bg-gray-950/40 border border-purple-900/40 rounded-xl p-6 text-center">
+            <p className="text-white font-bold mb-1">No reviews yet</p>
+            <p className="text-gray-400 text-sm mb-4">
+              Be the first to share your thoughts on this title!
+            </p>
+            <button
+              type="button"
+              onClick={focusReviewBox}
+              className="bg-purple-600 hover:bg-purple-700 text-white text-sm font-bold py-2 px-5 rounded-lg transition-colors"
+            >
+              Write the first review
+            </button>
+          </div>
         ) : (
           rootComments.map((comment) => {
             const replies = getRepliesForForParent(comment.id);
