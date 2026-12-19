@@ -9,6 +9,7 @@ import RichTextEditor from "@/components/RichTextEditor";
 interface Comment {
   id: number;
   media_id: number;
+  media_type?: string;
   user_name: string;
   comment_text: string;
   created_at: string;
@@ -28,6 +29,7 @@ export default function AdminDashboard() {
   
   // Review State
   const [mediaId, setMediaId] = useState("");
+  const [mediaType, setMediaType] = useState<"movie" | "tv">("movie");
   const [reviewText, setReviewText] = useState("");
   const [isPublishing, setIsPublishing] = useState(false);
   const [reviewMessage, setReviewMessage] = useState("");
@@ -104,10 +106,13 @@ export default function AdminDashboard() {
     setIsPublishing(true);
     setReviewMessage("");
 
+    // A review is identified by BOTH the type and the TMDB id,
+    // because a movie and a TV show can share the same number
     const { error } = await supabase.from("admin_reviews").upsert({
       media_id: Number(mediaId),
+      media_type: mediaType,
       review_text: reviewText,
-    }, { onConflict: 'media_id' });
+    }, { onConflict: 'media_type,media_id' });
 
     if (error) {
       setReviewMessage(`Error: ${error.message}`);
@@ -280,6 +285,21 @@ export default function AdminDashboard() {
             <form onSubmit={handlePublishReview} className="space-y-5">
               <div>
                 <label className="block text-gray-400 text-xs font-bold uppercase tracking-widest mb-2">
+                  Type
+                </label>
+                <select
+                  value={mediaType}
+                  onChange={(e) => setMediaType(e.target.value as "movie" | "tv")}
+                  className="w-full bg-gray-950 text-white px-4 py-3 rounded-lg border border-gray-800 focus:border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500 transition-colors"
+                >
+                  <option value="movie">Movie</option>
+                  <option value="tv">TV Show (Anime / K-Drama)</option>
+                </select>
+                <p className="text-[10px] text-gray-500 mt-1 uppercase tracking-wider">Movie = page URL starts with /movies/. Anime and K-Drama pages are TV Show.</p>
+              </div>
+
+              <div>
+                <label className="block text-gray-400 text-xs font-bold uppercase tracking-widest mb-2">
                   TMDB Media ID
                 </label>
                 <input
@@ -337,7 +357,9 @@ export default function AdminDashboard() {
                     <div className="flex items-start justify-between mb-2 gap-4">
                       <div>
                         <span className="font-bold text-gray-200 text-sm">{comment.user_name}</span>
-                        <span className="text-gray-600 text-xs ml-2">ID: {comment.media_id}</span>
+                        <span className="text-gray-600 text-xs ml-2">
+                          ID: {comment.media_id}{comment.media_type ? ` (${comment.media_type})` : ""}
+                        </span>
                       </div>
                       <button 
                         onClick={() => handleDeleteComment(comment.id)}

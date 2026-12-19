@@ -82,11 +82,17 @@ export default async function MediaPage({ params }: PageProps) {
   const mediaId = Number(resolvedParams.id);
 
   // 1. Fetch TMDB data and Supabase review concurrently on server
+  // The review is matched on BOTH the type and the id (a movie and a TV show can share an id)
   const [details, cast, trailerKey, adminReviewResult] = await Promise.all([
     getMediaDetails(tmdbType, mediaId),
     getMediaCast(tmdbType, mediaId),
     getMediaTrailer(tmdbType, mediaId),
-    supabase.from("admin_reviews").select("review_text").eq("media_id", mediaId).single(),
+    supabase
+      .from("admin_reviews")
+      .select("review_text")
+      .eq("media_type", tmdbType)
+      .eq("media_id", mediaId)
+      .maybeSingle(),
   ]);
 
   // If TMDB has nothing for this ID, show a proper 404 instead of crashing
