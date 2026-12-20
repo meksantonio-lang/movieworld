@@ -341,7 +341,7 @@ export default async function MediaPage({ params }: PageProps) {
 
         {/* COMMUNITY REVIEW SECTION */}
         <div className="mt-24">
-          <RelatedScoops mediaId={mediaId} />
+          <RelatedScoops mediaId={mediaId} mediaType={tmdbType} />
           <CommentSection mediaId={mediaId} mediaType={tmdbType} />
         </div>
 

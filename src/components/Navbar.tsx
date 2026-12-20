@@ -23,8 +23,9 @@ export default function Navbar() {
           </Link>
 
           {/* Desktop Navigation Links */}
-          <div className="hidden md:flex items-center gap-6 lg:gap-8 font-bold text-sm tracking-widest uppercase">
+          <div className="hidden md:flex items-center gap-4 lg:gap-8 font-bold text-sm tracking-widest uppercase">
             <Link href="/feed" className="text-white hover:text-purple-300 transition-colors">News Feed</Link>
+            <Link href="/matchups" className="text-orange-300 hover:text-orange-200 transition-colors">Matchups</Link>
             {/* Adjusted hover colors to pop against the purple background */}
             <Link href="/movies" className="text-white hover:text-purple-300 transition-colors">Movies</Link>
             <Link href="/anime" className="text-white hover:text-purple-300 transition-colors">Anime</Link>
@@ -69,6 +70,7 @@ export default function Navbar() {
           </div>
           <div className="flex flex-col gap-4 font-bold text-sm tracking-widest uppercase pb-2">
             <Link href="/feed" onClick={closeMenu} className="text-white hover:text-purple-300 block">News Feed</Link>
+            <Link href="/matchups" onClick={closeMenu} className="text-orange-300 hover:text-orange-200 block">Matchups</Link>
             <Link href="/movies" onClick={closeMenu} className="text-white hover:text-purple-300 block">Movies</Link>
             <Link href="/anime" onClick={closeMenu} className="text-white hover:text-purple-300 block">Anime</Link>
             <Link href="/kdrama" onClick={closeMenu} className="text-white hover:text-purple-300 block">K-Drama</Link>

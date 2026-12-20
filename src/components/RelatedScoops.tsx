@@ -3,16 +3,22 @@ import { supabase } from "@/lib/supabaseClient";
 
 interface RelatedScoopsProps {
   mediaId: number;
+  mediaType: "movie" | "tv";
 }
 
-export default async function RelatedScoops({ mediaId }: RelatedScoopsProps) {
-  // 1. Added 'slug' and 'cover_image' to the select query to match your feed structure
+export default async function RelatedScoops({ mediaId, mediaType }: RelatedScoopsProps) {
+  // Matches on BOTH type and id (stored as e.g. "movie:1429"), because a movie
+  // and a TV show can share the same TMDB id.
   const { data: scoops, error } = await supabase
     .from("news_feed")
-    .select("id, slug, title, image_url, cover_image, created_at") 
-    .contains("related_media_ids", [mediaId])
-    .order("created_at", { ascending: false })
+    .select("id, slug, title, image_url, cover_image, published_at")
+    .contains("related_media", [`${mediaType}:${mediaId}`])
+    .order("published_at", { ascending: false })
     .limit(3);
+
+  if (error) {
+    console.error("RelatedScoops query failed:", error.message);
+  }
 
   // If there are no related scoops, the component renders nothing, keeping the UI clean
   if (error || !scoops || scoops.length === 0) {
@@ -44,6 +50,7 @@ export default async function RelatedScoops({ mediaId }: RelatedScoopsProps) {
                   <img 
                     src={displayImage} 
                     alt={scoop.title} 
+                    loading="lazy"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                 ) : (
@@ -54,7 +61,7 @@ export default async function RelatedScoops({ mediaId }: RelatedScoopsProps) {
               </div>
               <div className="p-5">
                 <span className="text-[10px] font-bold text-pink-400 uppercase tracking-widest mb-2 block">
-                  {new Date(scoop.created_at).toLocaleDateString()}
+                  {new Date(scoop.published_at).toLocaleDateString()}
                 </span>
                 <h4 className="text-white font-bold leading-snug group-hover:text-purple-400 transition-colors line-clamp-2">
                   {scoop.title}

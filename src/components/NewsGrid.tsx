@@ -14,18 +14,11 @@ interface NewsItem {
   category: string;
   slug: string;
   published_at: string;
+  is_exclusive: boolean;
+  post_type: string;
 }
 
 type PostType = "matchup" | "comparison" | "news";
-
-// Works out what kind of post this is from the title prefix.
-// If you later add a "post_type" column in Supabase, change this function only.
-function getPostType(item: NewsItem): PostType {
-  const title = (item.title || "").trim().toLowerCase();
-  if (title.startsWith("matchup")) return "matchup";
-  if (title.startsWith("comparison")) return "comparison";
-  return "news";
-}
 
 const BADGE_STYLES: Record<PostType, string> = {
   matchup: "bg-orange-600",
@@ -50,7 +43,7 @@ export default function NewsGrid({ initialNews }: { initialNews: NewsItem[] }) {
 
     const { data, error } = await supabase
       .from("news_feed")
-      .select("id, title, summary, image_url, cover_image, source_type, category, slug, published_at")
+      .select("id, title, summary, image_url, cover_image, source_type, category, slug, published_at, is_exclusive, post_type")
       .order("published_at", { ascending: false })
       .range(start, end);
 
@@ -72,7 +65,8 @@ export default function NewsGrid({ initialNews }: { initialNews: NewsItem[] }) {
         {news.map((item) => {
           // Smart fallback: Cover Image first, then API Image, then nothing
           const displayImage = item.cover_image || item.image_url;
-          const postType = getPostType(item);
+          const postType: PostType =
+            item.post_type === "matchup" || item.post_type === "comparison" ? item.post_type : "news";
 
           // Top-left badge: Matchup / Comparison, otherwise the category
           const badgeLabel =
@@ -126,16 +120,16 @@ export default function NewsGrid({ initialNews }: { initialNews: NewsItem[] }) {
                     })}
                   </span>
 
-                  {/* Matchups & comparisons show their category here,
-                      "Exclusive Scoop" is kept only for manual news posts */}
-                  {postType !== "news" ? (
-                    <span className="text-gray-400 font-bold uppercase tracking-wider text-[10px]">
-                      {item.category}
+                  {/* "Exclusive Scoop" shows only when you tick Exclusive in the dashboard.
+                      Otherwise matchups & comparisons show their category here. */}
+                  {item.is_exclusive ? (
+                    <span className="text-pink-500 font-bold uppercase tracking-wider text-[10px]">
+                      Exclusive Scoop
                     </span>
                   ) : (
-                    item.source_type === "Manual" && (
-                      <span className="text-pink-500 font-bold uppercase tracking-wider text-[10px]">
-                        Exclusive Scoop
+                    postType !== "news" && (
+                      <span className="text-gray-400 font-bold uppercase tracking-wider text-[10px]">
+                        {item.category}
                       </span>
                     )
                   )}

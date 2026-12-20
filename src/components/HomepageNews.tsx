@@ -8,16 +8,6 @@ const supabase = createClient(
 
 type PostType = "matchup" | "comparison" | "news";
 
-// Same logic as NewsGrid.tsx: works out the post type from the title prefix.
-// If you later add a "post_type" column in Supabase, change this function only
-// (in both files).
-function getPostType(title: string): PostType {
-  const t = (title || "").trim().toLowerCase();
-  if (t.startsWith("matchup")) return "matchup";
-  if (t.startsWith("comparison")) return "comparison";
-  return "news";
-}
-
 const BADGE_STYLES: Record<PostType, string> = {
   matchup: "bg-orange-600",
   comparison: "bg-sky-600",
@@ -25,10 +15,10 @@ const BADGE_STYLES: Record<PostType, string> = {
 };
 
 export default async function HomepageNews() {
-  // Removed the category filter so it grabs the absolute latest 3 scoops across all categories!
+  // Grabs the absolute latest 3 scoops across all categories
   const { data: news, error } = await supabase
     .from('news_feed')
-    .select('id, title, summary, image_url, cover_image, category, slug, published_at, is_manual_entry')
+    .select('id, title, summary, image_url, cover_image, category, slug, published_at, is_exclusive, post_type')
     .order('published_at', { ascending: false })
     .limit(3);
 
@@ -61,8 +51,9 @@ export default async function HomepageNews() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {news.map((item) => {
           const displayImage = item.cover_image || item.image_url;
-          const postType = getPostType(item.title);
-          const isExclusive = item.is_manual_entry === true;
+          const postType: PostType =
+            item.post_type === "matchup" || item.post_type === "comparison" ? item.post_type : "news";
+          const isExclusive = item.is_exclusive === true;
 
           // Main badge: Matchup / Comparison, otherwise the category
           const badgeLabel =
@@ -93,16 +84,16 @@ export default async function HomepageNews() {
                     {badgeLabel}
                   </span>
                   
-                  {/* Matchups & comparisons show their category here;
-                      EXCLUSIVE is kept only for manual news posts */}
-                  {postType !== "news" ? (
-                    <span className="bg-gray-900/80 text-gray-200 text-[10px] font-bold px-2 py-1 rounded w-max border border-white/10 uppercase">
-                      {item.category}
+                  {/* EXCLUSIVE shows only when ticked in the dashboard.
+                      Otherwise matchups & comparisons show their category here. */}
+                  {isExclusive ? (
+                    <span className="bg-purple-600 text-white text-[10px] font-bold px-2 py-1 rounded w-max border border-purple-400/50">
+                      EXCLUSIVE
                     </span>
                   ) : (
-                    isExclusive && (
-                      <span className="bg-purple-600 text-white text-[10px] font-bold px-2 py-1 rounded w-max border border-purple-400/50">
-                        EXCLUSIVE
+                    postType !== "news" && (
+                      <span className="bg-gray-900/80 text-gray-200 text-[10px] font-bold px-2 py-1 rounded w-max border border-white/10 uppercase">
+                        {item.category}
                       </span>
                     )
                   )}

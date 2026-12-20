@@ -4,6 +4,8 @@ import { createClient } from '@supabase/supabase-js';
 import { notFound } from 'next/navigation';
 import NewsComments from '@/components/NewsComments';
 import NewsLikeButton from '@/components/NewsLikeButton';
+import MatchupVote from '@/components/MatchupVote';
+import { getSides, isVersus } from '@/lib/matchups';
 
 export const dynamic = "force-dynamic";
 
@@ -94,6 +96,9 @@ export default async function ArticlePage({ params }: PageProps) {
   const rawContent = article.content || article.summary || "";
   const cleanContent = rawContent.replace(/&nbsp;/g, ' ');
 
+  // Matchups & comparisons get a "Who wins?" vote
+  const sides = isVersus(article.post_type) ? getSides(article) : null;
+
   return (
     <main className="min-h-screen bg-black py-10 px-4 md:px-8">
       <article className="max-w-4xl mx-auto bg-purple-950/20 border border-purple-900/50 rounded-2xl overflow-hidden shadow-2xl">
@@ -144,19 +149,15 @@ export default async function ArticlePage({ params }: PageProps) {
             dangerouslySetInnerHTML={{ __html: cleanContent }}
           />
 
-          {/* Source Link for API-pulled articles */}
-          {article.source_url && (
-            <div className="mt-12 pt-8 border-t border-purple-900/50">
-              <p className="text-gray-400 mb-4">This story was aggregated from an external source.</p>
-              <a 
-                href={article.source_url} 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="inline-block bg-purple-700 hover:bg-pink-600 text-white font-bold py-3 px-8 rounded-full transition-colors"
-              >
-                Read Full Story on {article.source_type}
-              </a>
-            </div>
+          {/* WHO WINS? VOTE (matchups & comparisons only) */}
+          {sides && (
+            <MatchupVote
+              slug={resolvedParams.slug}
+              title={article.title}
+              sideA={sides.a}
+              sideB={sides.b}
+              postType={article.post_type as "matchup" | "comparison"}
+            />
           )}
 
           {/* --- THE ACTION BAR --- */}

@@ -3,65 +3,77 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabaseClient";
 
+// Gets (or creates) a unique device ID. Falls back to a temporary one if storage is blocked.
+function getSessionId(): string {
+  try {
+    let id = localStorage.getItem("mw_session_id");
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem("mw_session_id", id);
+    }
+    return id;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+
 export default function NewsLikeButton({ slug }: { slug: string }) {
   const [likeCount, setLikeCount] = useState(0);
   const [isLiked, setIsLiked] = useState(false);
-  const [user, setUser] = useState<any>(null);
+  const [sessionId, setSessionId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const fetchLikes = async (session: string) => {
+    // 1. Count all likes for this article
+    const { count } = await supabase
+      .from("news_likes")
+      .select("*", { count: "exact", head: true })
+      .eq("news_slug", slug);
+
+    setLikeCount(count || 0);
+
+    // 2. Check if THIS device already liked it
+    const { data } = await supabase
+      .from("news_likes")
+      .select("id")
+      .eq("news_slug", slug)
+      .eq("session_id", session)
+      .maybeSingle();
+
+    setIsLiked(!!data);
+    setIsLoading(false);
+  };
 
   useEffect(() => {
-    const fetchLikesAndSession = async () => {
-      // 1. Get the current user
-      const { data: { session } } = await supabase.auth.getSession();
-      const currentUser = session?.user || null;
-      setUser(currentUser);
-
-      // 2. Count all likes for this article
-      const { count, error: countError } = await supabase
-        .from("news_likes")
-        .select("*", { count: 'exact', head: true })
-        .eq("news_slug", slug);
-      
-      if (!countError && count !== null) setLikeCount(count);
-
-      // 3. If logged in, check if THIS user specifically liked it
-      if (currentUser) {
-        const { data } = await supabase
-          .from("news_likes")
-          .select("id")
-          .eq("news_slug", slug)
-          .eq("user_id", currentUser.id)
-          .single();
-        
-        if (data) setIsLiked(true);
-      }
-      setIsLoading(false);
-    };
-
-    fetchLikesAndSession();
+    const id = getSessionId();
+    setSessionId(id);
+    fetchLikes(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
   const handleToggleLike = async () => {
-    if (!user) return alert("You must be logged in to like this post!");
-    if (isLoading) return;
+    if (!sessionId || isLoading || isSaving) return;
+
+    const nextLiked = !isLiked;
 
     // Optimistic UI update (makes the button feel instantly responsive)
-    setIsLiked(!isLiked);
-    setLikeCount((prev) => isLiked ? prev - 1 : prev + 1);
+    setIsLiked(nextLiked);
+    setLikeCount((prev) => (nextLiked ? prev + 1 : Math.max(0, prev - 1)));
 
-    if (isLiked) {
-      // Remove like
-      await supabase
-        .from("news_likes")
-        .delete()
-        .eq("news_slug", slug)
-        .eq("user_id", user.id);
-    } else {
-      // Add like
-      await supabase
-        .from("news_likes")
-        .insert([{ news_slug: slug, user_id: user.id }]);
+    setIsSaving(true);
+    const { error } = await supabase.rpc("set_news_like", {
+      p_slug: slug,
+      p_session_id: sessionId,
+      p_liked: nextLiked,
+    });
+
+    if (error) {
+      console.error("Failed to save like:", error);
+      // Put the button back to what the database really says
+      await fetchLikes(sessionId);
     }
+    setIsSaving(false);
   };
 
   return (
@@ -69,6 +81,8 @@ export default function NewsLikeButton({ slug }: { slug: string }) {
       <button
         onClick={handleToggleLike}
         disabled={isLoading}
+        aria-pressed={isLiked}
+        aria-label={isLiked ? "Unlike this article" : "Like this article"}
         className={`group flex items-center justify-center w-12 h-12 rounded-full border transition-all duration-300 ${
           isLiked 
             ? "bg-pink-600 border-pink-500 shadow-[0_0_15px_rgba(219,39,119,0.5)]" 
