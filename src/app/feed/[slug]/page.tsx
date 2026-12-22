@@ -6,6 +6,7 @@ import NewsComments from '@/components/NewsComments';
 import NewsLikeButton from '@/components/NewsLikeButton';
 import MatchupVote from '@/components/MatchupVote';
 import { getSides, isVersus } from '@/lib/matchups';
+import { SITE_URL, truncate, absoluteUrl, jsonLd } from '@/lib/seo';
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   // Fetch only the specific columns needed for the social media card
   const { data: article } = await supabase
     .from('news_feed')
-    .select('title, summary, image_url, cover_image')
+    .select('title, summary, image_url, cover_image, published_at')
     .eq('slug', slug)
     .single();
 
@@ -36,20 +37,23 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (!article) {
     return {
       title: "Article Not Found | MovieWrld",
+      robots: { index: false },
     };
   }
 
-  const displayImage = article.cover_image || article.image_url || "https://moviewrld.com/Logo.png";
-  const fallbackSummary = article.summary || "Read the latest entertainment news on MovieWrld.";
+  const displayImage = article.cover_image || article.image_url || `${SITE_URL}/Logo.png`;
+  const fallbackSummary = truncate(article.summary || "Read the latest entertainment news on MovieWrld.", 160);
+  const canonicalUrl = `${SITE_URL}/feed/${slug}`;
 
   // Construct the social media tags
   return {
     title: `${article.title} | MovieWrld`,
     description: fallbackSummary,
+    alternates: { canonical: canonicalUrl },
     openGraph: {
       title: article.title,
       description: fallbackSummary,
-      url: `https://moviewrld.com/feed/${slug}`,
+      url: canonicalUrl,
       siteName: "MovieWrld",
       images: [
         {
@@ -61,6 +65,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       ],
       locale: "en_US",
       type: "article",
+      publishedTime: article.published_at || undefined,
     },
     twitter: {
       card: "summary_large_image",
@@ -99,8 +104,45 @@ export default async function ArticlePage({ params }: PageProps) {
   // Matchups & comparisons get a "Who wins?" vote
   const sides = isVersus(article.post_type) ? getSides(article) : null;
 
+  // 🤖 Structured data so Google understands this page
+  const canonicalUrl = `${SITE_URL}/feed/${resolvedParams.slug}`;
+  const articleSchema = {
+    "@context": "https://schema.org",
+    "@type": article.post_type === "news" ? "NewsArticle" : "Article",
+    "headline": truncate(article.title, 110),
+    "description": article.summary || undefined,
+    "image": displayImage ? [absoluteUrl(displayImage)] : undefined,
+    "datePublished": article.published_at,
+    "dateModified": article.published_at,
+    "mainEntityOfPage": { "@type": "WebPage", "@id": canonicalUrl },
+    "author": { "@type": "Organization", "name": "Moviewrld", "url": SITE_URL },
+    "publisher": {
+      "@type": "Organization",
+      "name": "Moviewrld",
+      "logo": { "@type": "ImageObject", "url": `${SITE_URL}/Logo2.png` },
+    },
+  };
+  const breadcrumbs = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "Home", "item": SITE_URL },
+      { "@type": "ListItem", "position": 2, "name": "The Feed", "item": `${SITE_URL}/feed` },
+      { "@type": "ListItem", "position": 3, "name": article.title, "item": canonicalUrl },
+    ],
+  };
+
   return (
     <main className="min-h-screen bg-black py-10 px-4 md:px-8">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLd(articleSchema) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }}
+      />
+
       <article className="max-w-4xl mx-auto bg-purple-950/20 border border-purple-900/50 rounded-2xl overflow-hidden shadow-2xl">
         
         {/* Back Button */}

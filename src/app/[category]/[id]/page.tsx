@@ -8,6 +8,16 @@ import CommentSection from "@/components/CommentSection";
 import WhereToWatch from "@/components/WhereToWatch";
 import RelatedScoops from "@/components/RelatedScoops";
 import AdBanner from "@/components/AdBanner"; // ✅ ADDED ADBANNER IMPORT
+import {
+  SITE_URL,
+  CATEGORY_LABELS,
+  isCategory,
+  typeOfCategory,
+  canonicalCategory,
+  truncate,
+  absoluteUrl,
+  jsonLd,
+} from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
@@ -30,32 +40,60 @@ function extractReviewScore(reviewText: string | null): number | null {
 
 // ✅ 1. DYNAMIC METADATA GENERATOR (Next.js 15 Async Params)
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const resolvedParams = await params;
-  const tmdbType = resolvedParams.category === "movies" ? "movie" : "tv";
-  const mediaId = Number(resolvedParams.id);
+  const { category, id } = await params;
+  const mediaId = Number(id);
 
-  const details = await getMediaDetails(tmdbType, mediaId);
-  
+  // Unknown categories and bad ids are not real pages
+  if (!isCategory(category) || !Number.isInteger(mediaId) || mediaId <= 0) {
+    return { title: "Title Not Found | MovieWrld", robots: { index: false } };
+  }
+
+  const tmdbType = typeOfCategory(category);
+
+  const [details, reviewResult] = await Promise.all([
+    getMediaDetails(tmdbType, mediaId),
+    supabase
+      .from("admin_reviews")
+      .select("review_text")
+      .eq("media_type", tmdbType)
+      .eq("media_id", mediaId)
+      .maybeSingle(),
+  ]);
+
   if (!details) {
-    return {
-      title: "Title Not Found | Moviewrld",
-    };
+    return { title: "Title Not Found | MovieWrld", robots: { index: false } };
   }
 
   const title = details.title || details.name;
-  const description = details.overview || "Check out this title on Moviewrld!";
+  const date = details.release_date || details.first_air_date || "";
+  const year = date ? date.slice(0, 4) : "";
+  const reviewText: string | null = reviewResult.data?.review_text || null;
+
+  // Where Google should treat this title as living (the same show can load under two categories)
+  const canonicalUrl = `${SITE_URL}/${canonicalCategory(tmdbType, details, category)}/${mediaId}`;
+
+  const pageTitle = `${title}${year ? ` (${year})` : ""}: ${reviewText ? "Review" : "Ratings"}, Cast & Streaming | MovieWrld`;
+  const shareTitle = `${title}${year ? ` (${year})` : ""} | MovieWrld`;
+
+  // Your own review is the best description, because no other site has it
+  const description = truncate(
+    reviewText || details.overview || `Ratings, cast, trailer and where to stream ${title}.`,
+    155
+  );
+
   const posterUrl = details.poster_path 
     ? `https://image.tmdb.org/t/p/w500${details.poster_path}` 
-    : "https://moviewrld.com/Logo.png";
+    : `${SITE_URL}/Logo.png`;
 
   return {
-    title: `${title} | Moviewrld`,
-    description: description,
+    title: pageTitle,
+    description,
+    alternates: { canonical: canonicalUrl },
     openGraph: {
-      title: `${title} | Moviewrld`,
-      description: description,
-      url: `https://moviewrld.com/${resolvedParams.category}/${resolvedParams.id}`,
-      siteName: "Moviewrld",
+      title: shareTitle,
+      description,
+      url: canonicalUrl,
+      siteName: "MovieWrld",
       images: [
         {
           url: posterUrl,
@@ -68,8 +106,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     },
     twitter: {
       card: "summary_large_image",
-      title: `${title} | Moviewrld`,
-      description: description,
+      title: shareTitle,
+      description,
       images: [posterUrl],
     },
   };
@@ -78,8 +116,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 // 2. MAIN PAGE COMPONENT (Next.js 15 Async Params)
 export default async function MediaPage({ params }: PageProps) {
   const resolvedParams = await params;
-  const tmdbType = resolvedParams.category === "movies" ? "movie" : "tv";
   const mediaId = Number(resolvedParams.id);
+
+  // Only real categories and real ids are valid pages
+  if (!isCategory(resolvedParams.category) || !Number.isInteger(mediaId) || mediaId <= 0) {
+    notFound();
+  }
+
+  const category = resolvedParams.category;
+  const tmdbType = typeOfCategory(category);
 
   // 1. Fetch TMDB data and Supabase review concurrently on server
   // The review is matched on BOTH the type and the id (a movie and a TV show can share an id)
@@ -89,7 +134,7 @@ export default async function MediaPage({ params }: PageProps) {
     getMediaTrailer(tmdbType, mediaId),
     supabase
       .from("admin_reviews")
-      .select("review_text")
+      .select("review_text, created_at")
       .eq("media_type", tmdbType)
       .eq("media_id", mediaId)
       .maybeSingle(),
@@ -101,6 +146,7 @@ export default async function MediaPage({ params }: PageProps) {
   }
 
   const adminReview = adminReviewResult.data?.review_text || null;
+  const adminReviewDate = adminReviewResult.data?.created_at || null;
   const adminReviewScore = extractReviewScore(adminReview);
 
   // 2. Format details
@@ -153,6 +199,19 @@ export default async function MediaPage({ params }: PageProps) {
         }
       : undefined;
 
+  // 🔗 The official address of this page, and the breadcrumb trail for Google
+  const canonicalCat = canonicalCategory(tmdbType, details, category);
+  const canonicalUrl = `${SITE_URL}/${canonicalCat}/${mediaId}`;
+  const breadcrumbs = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "Home", "item": SITE_URL },
+      { "@type": "ListItem", "position": 2, "name": CATEGORY_LABELS[canonicalCat], "item": `${SITE_URL}/${canonicalCat}` },
+      { "@type": "ListItem", "position": 3, "name": title, "item": canonicalUrl },
+    ],
+  };
+
   return (
     <main className="min-h-screen bg-gray-950 pb-20">
       
@@ -160,18 +219,23 @@ export default async function MediaPage({ params }: PageProps) {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
+          __html: jsonLd({
             "@context": "https://schema.org",
             "@type": tmdbType === "movie" ? "Movie" : "TVSeries",
             "name": title,
-            "image": poster,
+            "url": canonicalUrl,
+            "image": absoluteUrl(poster),
             "description": details.overview || "No synopsis available.",
-            "dateCreated": year,
+            "datePublished": fullReleaseDate !== "Unknown Date" ? fullReleaseDate : undefined,
             "genre": genres,
             "actor": structuredActors,
             "aggregateRating": aggregateRating
           }),
         }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }}
       />
 
       {/* HERO BACKDROP */}
@@ -198,7 +262,7 @@ export default async function MediaPage({ params }: PageProps) {
                 media={{
                   id: mediaId,
                   title: title,
-                  category: resolvedParams.category,
+                  category: category,
                   image: poster,
                   year: year || ""
                 }} 
@@ -262,10 +326,11 @@ export default async function MediaPage({ params }: PageProps) {
               <script
                 type="application/ld+json"
                 dangerouslySetInnerHTML={{
-                  __html: JSON.stringify({
+                  __html: jsonLd({
                     "@context": "https://schema.org",
                     "@type": "Review",
                     "name": `${title} review by Moviewrld`,
+                    "url": canonicalUrl,
                     "itemReviewed": {
                       "@type": tmdbType === "movie" ? "Movie" : "TVSeries",
                       "name": title
@@ -274,6 +339,7 @@ export default async function MediaPage({ params }: PageProps) {
                       "@type": "Organization",
                       "name": "Moviewrld"
                     },
+                    "datePublished": adminReviewDate || undefined,
                     "reviewRating": reviewRating,
                     "reviewBody": adminReview,
                     "publisher": {

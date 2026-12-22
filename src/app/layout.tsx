@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import Script from 'next/script';
 import "@/app/globals.css"; 
 import Navbar from "@/components/Navbar";
@@ -7,56 +7,59 @@ import { FavoritesProvider } from "@/context/FavoritesContext";
 import { GoogleAnalytics } from '@next/third-parties/google';
 import AIChatWidget from '@/components/AIChatWidget';
 import { Analytics } from "@vercel/analytics/next";
+import { SITE_URL, jsonLd } from "@/lib/seo";
 
-// This is what Google and Social Media bots read
+export const viewport: Viewport = {
+  themeColor: "#581c87",
+};
+
+// This is what Google and Social Media bots read.
+// The share image comes from src/app/opengraph-image.tsx
 export const metadata: Metadata = {
-  metadataBase: new URL("https://moviewrld.com"),
-  title: "MovieWrld 🌍 | Ratings, Reviews, Watchlist, Watch movies, Trailers & News",
+  metadataBase: new URL(SITE_URL),
+  title: "MovieWrld | Movie, Anime & K-Drama Reviews, Ratings, Trailers & News",
   description:
-    "Your ultimate hub for trending movies, anime, and K-dramas. Watch official trailers, join the community of movie lovers and read the latest Hollywood and anime news, drop reviews, explore cast details, and get movie recommendations based on your mood and preferences.",
-  keywords: [
-    "Movies",
-    "Anime",
-    "K-Drama",
-    "Movie Reviews",
-    "Movie Ratings",
-    "Movie Recommendations",
-    "Movie News",
-    "Movie Cast",
-    "Movie Details",
-    "Trailers",
-    "Entertainment News",
-    "Hollywood Gossip",
-    "MovieWrld",
-    "Moviewrld",
-    "Ratings",
-  ],
+    "Reviews, ratings, trailers and news for movies, anime and K-dramas. Vote in anime matchups, find where to stream, and join the conversation.",
+  applicationName: "MovieWrld",
   icons: {
     icon: "/favicon.ico",
   },
   openGraph: {
-    title: "MovieWrld - Ratings, Reviews, Trailers & News",
+    title: "MovieWrld: Movie, Anime & K-Drama Reviews, Ratings & Matchups",
     description:
-      "Discover top trending movies, anime, and K-dramas. Catch up on the latest celebrity scoops, watch official trailers, and see what others are saying.",
-    url: "https://moviewrld.com",
+      "Discover trending movies, anime, and K-dramas. Read our reviews, vote in matchups, watch trailers, and see what others are saying.",
+    url: SITE_URL,
     siteName: "MovieWrld",
-    images: [
-      {
-        url: "https://moviewrld.com/Logo.png", 
-        width: 512,
-        height: 512,
-      },
-    ],
     locale: "en_US",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "MovieWrld | Ultimate Entertainment Hub & News",
-    description: "Watch trailers, catch up on Hollywood scoops, and rate your favorite movies, anime, and K-dramas.",
-    images: ["https://moviewrld.com/Logo.png"],
+    title: "MovieWrld | Reviews, Ratings, Matchups & News",
+    description: "Trailers, reviews, anime matchups and the latest entertainment news.",
   },
 };
+
+const siteSchema = [
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "MovieWrld",
+    "url": SITE_URL,
+    "logo": `${SITE_URL}/Logo2.png`,
+    "sameAs": [
+      "https://facebook.com/moviewrld101",
+      "https://youtube.com/@maskedi1t",
+      "https://tiktok.com/@moviewrld.com",
+    ],
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": "MovieWrld",
+    "url": SITE_URL,
+  },
+];
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -73,22 +76,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
         {/* ✅ Impact Radius Site Verification */}
         <meta name="impact-site-verification" content="08143a11-f1e4-42eb-82c4-6c2900a73f67" />
-
-        {/* ✅ JSON-LD Organization Schema for Google */}
-        <Script
-          id="organization-schema"
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              "@context": "https://schema.org",
-              "@type": "Organization",
-              "url": "https://moviewrld.com",
-              "logo": "https://moviewrld.com/Logo2.png",
-            }),
-          }}
-        />
       </head>
       <body className="bg-gray-950 text-white antialiased flex flex-col min-h-screen">
+        {/* ✅ JSON-LD Organization + WebSite schema for Google */}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: jsonLd(siteSchema) }}
+        />
+
         <FavoritesProvider>
           <Navbar />
           <main className="flex-grow">{children}</main>

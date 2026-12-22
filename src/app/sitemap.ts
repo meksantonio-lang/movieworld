@@ -1,46 +1,98 @@
-import { MetadataRoute } from 'next'
+import type { MetadataRoute } from "next";
 import { supabase } from "@/lib/supabaseClient";
+import { getTrendingMovies, getTrendingAnime, getTrendingKDramas, getMediaDetails } from "@/lib/tmdb";
+import { SITE_URL, canonicalCategory, type Category } from "@/lib/seo";
+
+// Rebuild the sitemap at most once an hour
+export const revalidate = 3600;
+
+const LIST_PAGES = [1, 2, 3]; // how many pages of each trending list to include
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = "https://moviewrld.com";
-
-  // 1. Fetch all Local Media Items and News Articles concurrently
-  const [mediaResponse, newsResponse] = await Promise.all([
-    supabase.from("media_items").select("id, category, created_at"),
-    supabase.from("news_feed").select("slug, published_at")
+  const [newsRes, reviewsRes, movieLists, animeLists, kdramaLists] = await Promise.all([
+    supabase
+      .from("news_feed")
+      .select("slug, published_at")
+      .order("published_at", { ascending: false })
+      .limit(5000),
+    supabase.from("admin_reviews").select("media_id, media_type, created_at").limit(5000),
+    Promise.all(LIST_PAGES.map((p) => getTrendingMovies(p))),
+    Promise.all(LIST_PAGES.map((p) => getTrendingAnime(p))),
+    Promise.all(LIST_PAGES.map((p) => getTrendingKDramas(p))),
   ]);
 
-  const items = mediaResponse.data || [];
-  const newsArticles = newsResponse.data || [];
+  // ---- Title pages (deduplicated, keeping the highest priority) ----
+  const titles = new Map<string, MetadataRoute.Sitemap[number]>();
+  const addTitle = (category: Category, id: number, priority: number, lastModified?: Date) => {
+    const url = `${SITE_URL}/${category}/${id}`;
+    const existing = titles.get(url);
+    if (!existing || priority > (existing.priority ?? 0)) {
+      titles.set(url, {
+        url,
+        lastModified: lastModified ?? existing?.lastModified,
+        changeFrequency: "weekly",
+        priority,
+      });
+    }
+  };
 
-  // 2. Define Core Hub Routes (The high-priority pages)
+  const tvCategoryById = new Map<number, Category>();
+  movieLists.flat().forEach((m: any) => addTitle("movies", m.id, 0.5));
+  animeLists.flat().forEach((m: any) => {
+    tvCategoryById.set(m.id, "anime");
+    addTitle("anime", m.id, 0.5);
+  });
+  kdramaLists.flat().forEach((m: any) => {
+    tvCategoryById.set(m.id, "kdrama");
+    addTitle("kdrama", m.id, 0.5);
+  });
+
+  // Titles you've reviewed are the most valuable pages, so they get top priority
+  const needsLookup: any[] = [];
+  for (const review of reviewsRes.data || []) {
+    const when = review.created_at ? new Date(review.created_at) : undefined;
+    if (review.media_type === "movie") {
+      addTitle("movies", review.media_id, 0.8, when);
+    } else {
+      const known = tvCategoryById.get(review.media_id);
+      if (known) addTitle(known, review.media_id, 0.8, when);
+      else needsLookup.push(review);
+    }
+  }
+
+  // TV reviews not in the trending lists: ask TMDB whether each is anime or K-drama
+  const lookups = await Promise.allSettled(
+    needsLookup.map(async (review) => {
+      const details = await getMediaDetails("tv", review.media_id);
+      return { review, details };
+    })
+  );
+  for (const result of lookups) {
+    if (result.status !== "fulfilled" || !result.value.details) continue;
+    const { review, details } = result.value;
+    const when = review.created_at ? new Date(review.created_at) : undefined;
+    addTitle(canonicalCategory("tv", details, "anime"), review.media_id, 0.8, when);
+  }
+
+  // ---- Main pages ----
+  const now = new Date();
   const staticUrls: MetadataRoute.Sitemap = [
-    { url: baseUrl, lastModified: new Date(), changeFrequency: 'always', priority: 1.0 },
-    { url: `${baseUrl}/feed`, lastModified: new Date(), changeFrequency: 'hourly', priority: 0.9 },
-    { url: `${baseUrl}/movies`, lastModified: new Date(), changeFrequency: 'daily', priority: 0.8 },
-    { url: `${baseUrl}/anime`, lastModified: new Date(), changeFrequency: 'daily', priority: 0.8 },
-    { url: `${baseUrl}/kdrama`, lastModified: new Date(), changeFrequency: 'daily', priority: 0.8 },
-    { url: `${baseUrl}/search`, lastModified: new Date(), changeFrequency: 'always', priority: 0.7 },
+    { url: SITE_URL, lastModified: now, changeFrequency: "daily", priority: 1.0 },
+    { url: `${SITE_URL}/feed`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
+    { url: `${SITE_URL}/matchups`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
+    { url: `${SITE_URL}/movies`, lastModified: now, changeFrequency: "daily", priority: 0.8 },
+    { url: `${SITE_URL}/anime`, lastModified: now, changeFrequency: "daily", priority: 0.8 },
+    { url: `${SITE_URL}/kdrama`, lastModified: now, changeFrequency: "daily", priority: 0.8 },
+    { url: `${SITE_URL}/about`, lastModified: now, changeFrequency: "monthly", priority: 0.4 },
   ];
 
-  // 3. Define Dynamic Media Routes (Locally saved Movies, TV, Anime)
-  const dynamicMediaUrls: MetadataRoute.Sitemap = items.map((item) => ({
-    // Perfectly matches your app/[category]/[id] structure
-    url: `${baseUrl}/${item.category}/${item.id}`,
-    lastModified: item.created_at ? new Date(item.created_at) : new Date(),
-    changeFrequency: 'weekly',
-    priority: 0.7,
-  }));
-
-  // 4. Define Dynamic News Article Routes (Crucial for SEO traffic!)
-  const dynamicNewsUrls: MetadataRoute.Sitemap = newsArticles.map((article) => ({
-    // FIXED: Maps to your actual Next.js /feed/[slug] folder structure!
-    url: `${baseUrl}/feed/${article.slug}`,
-    lastModified: article.published_at ? new Date(article.published_at) : new Date(),
-    changeFrequency: 'monthly', // Changed from 'never' so Google indexes new user comments/likes
+  // ---- News articles ----
+  const newsUrls: MetadataRoute.Sitemap = (newsRes.data || []).map((article) => ({
+    url: `${SITE_URL}/feed/${article.slug}`,
+    lastModified: article.published_at ? new Date(article.published_at) : now,
+    changeFrequency: "monthly",
     priority: 0.8,
   }));
 
-  // Combine them all and serve to Google
-  return [...staticUrls, ...dynamicMediaUrls, ...dynamicNewsUrls];
+  return [...staticUrls, ...newsUrls, ...Array.from(titles.values())];
 }
