@@ -5,6 +5,8 @@ import AnimatedIntro from "@/components/AnimatedIntro";
 import Link from "next/link";
 import MoodSelector from "@/components/MoodSelector";
 import HeroSection from "@/components/HeroSection";
+import NewThisWeek from "@/components/NewThisWeek";
+import NewsletterSignup from "@/components/NewsletterSignup";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +57,6 @@ export default async function HomePage() {
               title={m.title || m.name} 
               category={category}
               image={poster}
-              downloadLink="" 
               releaseYear={year}
             />
           );
@@ -78,6 +79,11 @@ export default async function HomePage() {
         <HomepageNews />
       </div>
 
+      {/* NEW THIS WEEK */}
+      <div className="max-w-7xl mx-auto mb-12">
+        <NewThisWeek />
+      </div>
+
       {/* THE NEW MOOD SELECTOR (Gamified Engine) */}
       <div className="mb-16">
         <MoodSelector />
@@ -91,6 +97,11 @@ export default async function HomePage() {
         {renderSection("Movies", "movies", topMovies)}
         {renderSection("Anime", "anime", topAnime)}
         {renderSection("K-Drama", "kdrama", topKdrama)}
+      </div>
+
+      {/* NEWSLETTER SIGNUP (only shows once Buttondown is connected) */}
+      <div className="max-w-7xl mx-auto">
+        <NewsletterSignup />
       </div>
     </main>
   );

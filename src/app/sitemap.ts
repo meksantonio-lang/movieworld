@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { supabase } from "@/lib/supabaseClient";
 import { getTrendingMovies, getTrendingAnime, getTrendingKDramas, getMediaDetails } from "@/lib/tmdb";
 import { SITE_URL, canonicalCategory, type Category } from "@/lib/seo";
+import { LIST_SLUGS } from "@/lib/lists";
 
 // Rebuild the sitemap at most once an hour
 export const revalidate = 3600;
@@ -80,11 +81,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: SITE_URL, lastModified: now, changeFrequency: "daily", priority: 1.0 },
     { url: `${SITE_URL}/feed`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
     { url: `${SITE_URL}/matchups`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
+    { url: `${SITE_URL}/lists`, lastModified: now, changeFrequency: "daily", priority: 0.8 },
     { url: `${SITE_URL}/movies`, lastModified: now, changeFrequency: "daily", priority: 0.8 },
     { url: `${SITE_URL}/anime`, lastModified: now, changeFrequency: "daily", priority: 0.8 },
     { url: `${SITE_URL}/kdrama`, lastModified: now, changeFrequency: "daily", priority: 0.8 },
     { url: `${SITE_URL}/about`, lastModified: now, changeFrequency: "monthly", priority: 0.4 },
+    { url: `${SITE_URL}/contact`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
   ];
+
+  // ---- Ranked lists ----
+  const listUrls: MetadataRoute.Sitemap = LIST_SLUGS.map((slug) => ({
+    url: `${SITE_URL}/lists/${slug}`,
+    lastModified: now,
+    changeFrequency: "daily",
+    priority: 0.7,
+  }));
 
   // ---- News articles ----
   const newsUrls: MetadataRoute.Sitemap = (newsRes.data || []).map((article) => ({
@@ -94,5 +105,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.8,
   }));
 
-  return [...staticUrls, ...newsUrls, ...Array.from(titles.values())];
+  return [...staticUrls, ...listUrls, ...newsUrls, ...Array.from(titles.values())];
 }

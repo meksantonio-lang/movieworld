@@ -1,4 +1,5 @@
 import Link from "next/link";
+import NewsletterSignup from "@/components/NewsletterSignup";
 
 // Put your real Telegram link here (e.g. "https://t.me/yourchannel") to show the Telegram icon.
 // While this is empty, the icon stays hidden.
@@ -8,6 +9,11 @@ export default function Footer() {
   return (
     <footer className="bg-gray-950 border-t border-white/5 pt-16 pb-8 mt-auto">
       <div className="max-w-7xl mx-auto px-4 md:px-8">
+
+        {/* Newsletter signup (only shows once Buttondown is connected) */}
+        <div className="mb-12 empty:hidden">
+          <NewsletterSignup compact />
+        </div>
         
         <div className="grid grid-cols-1 md:grid-cols-3 gap-12 mb-12">
           {/* 1. Branding & Tagline */}
@@ -26,8 +32,10 @@ export default function Footer() {
           <div className="flex flex-col md:items-center">
             <h4 className="text-white font-bold uppercase tracking-widest mb-4">Explore</h4>
             <div className="flex flex-col gap-3 text-gray-400 text-sm font-medium">
+              <Link href="/new" className="hover:text-purple-400 transition-colors">New This Week</Link>
               <Link href="/feed" className="hover:text-purple-400 transition-colors">News Feed</Link>
               <Link href="/matchups" className="hover:text-purple-400 transition-colors">Matchups</Link>
+              <Link href="/lists" className="hover:text-purple-400 transition-colors">Top Lists</Link>
               <Link href="/movies" className="hover:text-purple-400 transition-colors">Movies</Link>
               <Link href="/anime" className="hover:text-purple-400 transition-colors">Anime</Link>
               <Link href="/kdrama" className="hover:text-purple-400 transition-colors">K-Drama</Link>

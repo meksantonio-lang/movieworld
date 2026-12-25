@@ -4,7 +4,7 @@ import { SITE_URL } from "@/lib/seo";
 export const metadata: Metadata = {
   title: "Privacy Policy | MovieWrld",
   description:
-    "How MovieWrld handles your data: comments, likes and votes, analytics, advertising cookies, affiliate links and our AI assistant.",
+    "How MovieWrld handles your data: comments, likes and votes, the newsletter, analytics, advertising cookies, affiliate links and our AI assistant.",
   alternates: { canonical: `${SITE_URL}/privacy` },
 };
 
@@ -16,7 +16,7 @@ export default function PrivacyPolicy() {
       <div className="max-w-4xl mx-auto bg-gray-900 border border-purple-900/30 p-8 md:p-12 rounded-2xl shadow-xl">
         <h1 className="text-3xl md:text-4xl font-black text-white mb-6 uppercase tracking-wider">Privacy Policy</h1>
         <div className="space-y-6 text-gray-300 leading-relaxed text-sm md:text-base">
-          <p>Last updated: December 22, 2026</p>
+          <p>Last updated: December 25, 2026</p>
 
           <section>
             <h2 className="text-xl font-bold text-white mb-3 mt-8">1. Who we are</h2>
@@ -32,7 +32,7 @@ export default function PrivacyPolicy() {
           <section>
             <h2 className="text-xl font-bold text-white mb-3 mt-8">2. The short version</h2>
             <ul className="list-disc pl-5 space-y-2">
-              <li>You don&apos;t need an account to use MovieWrld. We only collect your email address if you contact us through the contact form or by email.</li>
+              <li>You don&apos;t need an account to use MovieWrld. We only collect your email address if you contact us through the contact form or by email, or if you subscribe to our newsletter.</li>
               <li>Comments and reviews you post are public. Please don&apos;t put personal details in them.</li>
               <li>We use an anonymous random ID stored in your browser so your likes and votes can be saved. It isn&apos;t linked to your name.</li>
               <li>We use analytics to understand how the site is used, and advertising and affiliate partners that may set cookies.</li>
@@ -78,6 +78,11 @@ export default function PrivacyPolicy() {
                 we can read and reply to you. If you email us directly, we keep your message and address for the same
                 reason.
               </li>
+              <li>
+                <strong>Newsletter.</strong> If you subscribe, we collect your email address so we can send you our
+                newsletter. We confirm your subscription by email first, and every newsletter has an unsubscribe link.
+                You can also ask us to remove you at any time.
+              </li>
             </ul>
             <p className="mt-3">
               We don&apos;t currently offer visitor accounts. If that changes, we&apos;ll update this policy first.
@@ -92,12 +97,12 @@ export default function PrivacyPolicy() {
               <li>To understand which content is useful and improve the site.</li>
               <li>To keep the site secure, and to stop spam and abuse.</li>
               <li>To show advertising and earn affiliate commissions, which help pay for the site.</li>
-              <li>To respond to your messages and requests.</li>
+              <li>To respond to your messages and requests, and to send the newsletter to people who subscribed.</li>
             </ul>
             <p className="mt-3">
               Where privacy law requires a legal basis, we rely on our legitimate interests in running, securing and
               improving the site, and on your consent where we ask for it (for example, for advertising and analytics
-              cookies).
+              cookies, and for the newsletter).
             </p>
           </section>
 
@@ -165,6 +170,7 @@ export default function PrivacyPolicy() {
             <ul className="list-disc pl-5 space-y-2">
               <li><strong>Vercel</strong> hosts the website and provides web analytics.</li>
               <li><strong>Supabase</strong> stores comments, likes, votes, messages sent through the contact form, and our content.</li>
+              <li><strong>Buttondown</strong> sends our newsletter and stores the email addresses of people who subscribe to it.</li>
               <li><strong>Google</strong> provides Analytics, AdSense, YouTube video playback and the Gemini AI service.</li>
               <li><strong>TMDB</strong> supplies movie and series information, and <strong>JustWatch</strong> supplies streaming availability. We send them requests for titles, not information about you.</li>
             </ul>
@@ -180,7 +186,8 @@ export default function PrivacyPolicy() {
               Comments, reviews, likes and votes are kept until they are removed, either by us or at your request.
               Analytics and server logs are kept by the providers for the periods set in their own policies. Messages
               sent through the contact form or by email are kept for as long as needed to deal with your request, and
-              we&apos;ll delete them on request.
+              we&apos;ll delete them on request. Newsletter subscribers stay on our list until they unsubscribe or ask
+              us to remove them.
             </p>
           </section>
 
@@ -198,6 +205,10 @@ export default function PrivacyPolicy() {
               </li>
               <li>
                 <strong>Reset your likes, votes and watchlist:</strong> clear this site&apos;s data in your browser.
+              </li>
+              <li>
+                <strong>Unsubscribe from the newsletter:</strong> use the unsubscribe link at the bottom of any
+                newsletter, or email us and we&apos;ll remove you.
               </li>
               <li>
                 <strong>Analytics:</strong> you can use the{" "}

@@ -113,6 +113,19 @@ export async function getTrendingKDramas(page: number = 1) {
 }
 
 // ==========================================
+// RANKED LISTS (used by /lists)
+// ==========================================
+
+/**
+ * Runs any TMDB list or discover query and returns the results,
+ * or an empty list if TMDB can't be reached.
+ */
+export async function getListItems(endpoint: string, queryParams: string = "") {
+  const data = await fetchTMDBOrNull(endpoint, queryParams);
+  return data?.results ?? [];
+}
+
+// ==========================================
 // INDIVIDUAL MEDIA PAGE FETCHERS
 // ==========================================
 
