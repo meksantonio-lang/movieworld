@@ -19,17 +19,34 @@ type PageProps = {
   params: Promise<{ slug: string }>;
 };
 
+// The page title is written the way people actually search ("Sasuke vs Yuta: who would win?"),
+// while the headline on the page keeps your own title.
+function searchTitle(article: { title: string; post_type?: string | null; side_a?: string | null; side_b?: string | null }) {
+  const sides = isVersus(article.post_type) ? getSides(article) : null;
+  if (sides) {
+    return article.post_type === "matchup"
+      ? `${sides.a} vs ${sides.b}: Who Would Win? Full Matchup Breakdown`
+      : `${sides.a} vs ${sides.b}: Which One Should You Watch?`;
+  }
+  return article.title;
+}
+
+// Gives any image inside the post body an alt text if it doesn't already have one
+function addMissingAlt(html: string, alt: string) {
+  const safeAlt = alt.replace(/"/g, "&quot;");
+  return html.replace(/<img\b(?![^>]*\balt\s*=)/gi, `<img alt="${safeAlt}"`);
+}
+
 // ==========================================
-// METADATA GENERATOR FOR SOCIAL MEDIA CARDS
+// METADATA GENERATOR FOR SEARCH ENGINES & SOCIAL CARDS
 // ==========================================
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   // Await the params object (Required in Next.js 15)
   const { slug } = await params;
 
-  // Fetch only the specific columns needed for the social media card
   const { data: article } = await supabase
     .from('news_feed')
-    .select('title, summary, image_url, cover_image, published_at')
+    .select('title, summary, image_url, cover_image, published_at, post_type, side_a, side_b')
     .eq('slug', slug)
     .single();
 
@@ -45,9 +62,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const fallbackSummary = truncate(article.summary || "Read the latest entertainment news on MovieWrld.", 160);
   const canonicalUrl = `${SITE_URL}/feed/${slug}`;
 
-  // Construct the social media tags
   return {
-    title: `${article.title} | MovieWrld`,
+    title: `${searchTitle(article)} | MovieWrld`,
     description: fallbackSummary,
     alternates: { canonical: canonicalUrl },
     openGraph: {
@@ -94,12 +110,26 @@ export default async function ArticlePage({ params }: PageProps) {
     notFound(); // Triggers the Next.js 404 page if the article doesn't exist
   }
 
+  // More posts of the same kind, so readers (and Google) can keep moving through the site
+  const postType: string = article.post_type || "news";
+  const { data: moreRaw } = await supabase
+    .from('news_feed')
+    .select('id, slug, title, cover_image, image_url')
+    .eq('post_type', postType)
+    .neq('slug', resolvedParams.slug)
+    .order('published_at', { ascending: false })
+    .limit(4);
+  const morePosts = moreRaw || [];
+  const moreHeading =
+    postType === "matchup" ? "More matchups" : postType === "comparison" ? "More comparisons" : "More from The Feed";
+
   // Determine the best cover image to show
   const displayImage = article.cover_image || article.image_url;
 
-  // Clean the text: Replace non-breaking spaces with normal spaces so words wrap naturally
+  // Clean the text: Replace non-breaking spaces with normal spaces so words wrap naturally,
+  // and make sure every image in the post has alt text
   const rawContent = article.content || article.summary || "";
-  const cleanContent = rawContent.replace(/&nbsp;/g, ' ');
+  const cleanContent = addMissingAlt(rawContent.replace(/&nbsp;/g, ' '), article.title);
 
   // Matchups & comparisons get a "Who wins?" vote
   const sides = isVersus(article.post_type) ? getSides(article) : null;
@@ -112,6 +142,7 @@ export default async function ArticlePage({ params }: PageProps) {
     "headline": truncate(article.title, 110),
     "description": article.summary || undefined,
     "image": displayImage ? [absoluteUrl(displayImage)] : undefined,
+    "articleSection": article.category || undefined,
     "datePublished": article.published_at,
     "dateModified": article.published_at,
     "mainEntityOfPage": { "@type": "WebPage", "@id": canonicalUrl },
@@ -212,6 +243,51 @@ export default async function ArticlePage({ params }: PageProps) {
               Discuss This
             </a>
           </div>
+
+          {/* MORE POSTS OF THE SAME KIND */}
+          {morePosts.length > 0 && (
+            <section className="mt-12 pt-8 border-t border-purple-900/50">
+              <div className="flex items-end justify-between mb-5">
+                <h2 className="text-xl font-black text-white uppercase tracking-wider">{moreHeading}</h2>
+                <Link
+                  href={postType === "news" ? "/feed" : "/matchups"}
+                  className="text-xs font-bold text-purple-400 hover:text-pink-400 uppercase tracking-widest transition-colors"
+                >
+                  See all &rarr;
+                </Link>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {morePosts.map((post) => {
+                  const image = post.cover_image || post.image_url;
+                  return (
+                    <Link
+                      key={post.id}
+                      href={`/feed/${post.slug}`}
+                      className="group flex flex-col bg-gray-900/60 rounded-xl overflow-hidden border border-white/5 hover:border-purple-500 transition-colors"
+                    >
+                      <div className="h-24 w-full bg-gray-900 overflow-hidden">
+                        {image ? (
+                          <img
+                            src={image}
+                            alt={post.title}
+                            loading="lazy"
+                            className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500"
+                          />
+                        ) : (
+                          <div className="flex items-center justify-center w-full h-full text-purple-700 font-black text-xs uppercase tracking-widest">
+                            MovieWrld
+                          </div>
+                        )}
+                      </div>
+                      <p className="p-3 text-sm font-bold text-gray-200 leading-snug line-clamp-3 group-hover:text-pink-400 transition-colors">
+                        {post.title}
+                      </p>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {/* THE NEW COMMENTS ENGINE! */}
           <div id="comments">

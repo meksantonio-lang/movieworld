@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-// Set this in your hosting settings once you have a Buttondown account (see the setup steps)
+// Set NEXT_PUBLIC_BUTTONDOWN_USERNAME to "moviewrld" in your hosting settings, then redeploy
 const USERNAME = process.env.NEXT_PUBLIC_BUTTONDOWN_USERNAME;
 
 export default function NewsletterSignup({ compact = false }: { compact?: boolean }) {
@@ -70,7 +70,6 @@ export default function NewsletterSignup({ compact = false }: { compact?: boolea
                 placeholder="you@example.com"
                 className="flex-grow bg-gray-950 text-white px-4 py-3 rounded-lg border border-gray-800 focus:border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500 transition-colors placeholder-gray-600"
               />
-              <input type="hidden" value="1" name="embed" />
               <button
                 type="submit"
                 className="bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-6 rounded-lg transition-colors whitespace-nowrap"

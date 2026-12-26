@@ -13,7 +13,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [newsRes, reviewsRes, movieLists, animeLists, kdramaLists] = await Promise.all([
     supabase
       .from("news_feed")
-      .select("slug, published_at")
+      .select("slug, published_at, cover_image, image_url")
       .order("published_at", { ascending: false })
       .limit(5000),
     supabase.from("admin_reviews").select("media_id, media_type, created_at").limit(5000),
@@ -53,10 +53,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   for (const review of reviewsRes.data || []) {
     const when = review.created_at ? new Date(review.created_at) : undefined;
     if (review.media_type === "movie") {
-      addTitle("movies", review.media_id, 0.8, when);
+      addTitle("movies", review.media_id, 0.9, when);
     } else {
       const known = tvCategoryById.get(review.media_id);
-      if (known) addTitle(known, review.media_id, 0.8, when);
+      if (known) addTitle(known, review.media_id, 0.9, when);
       else needsLookup.push(review);
     }
   }
@@ -72,7 +72,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     if (result.status !== "fulfilled" || !result.value.details) continue;
     const { review, details } = result.value;
     const when = review.created_at ? new Date(review.created_at) : undefined;
-    addTitle(canonicalCategory("tv", details, "anime"), review.media_id, 0.8, when);
+    addTitle(canonicalCategory("tv", details, "anime"), review.media_id, 0.9, when);
   }
 
   // ---- Main pages ----
@@ -81,6 +81,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: SITE_URL, lastModified: now, changeFrequency: "daily", priority: 1.0 },
     { url: `${SITE_URL}/feed`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
     { url: `${SITE_URL}/matchups`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
+    { url: `${SITE_URL}/reviews`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
+    { url: `${SITE_URL}/new`, lastModified: now, changeFrequency: "daily", priority: 0.8 },
     { url: `${SITE_URL}/lists`, lastModified: now, changeFrequency: "daily", priority: 0.8 },
     { url: `${SITE_URL}/movies`, lastModified: now, changeFrequency: "daily", priority: 0.8 },
     { url: `${SITE_URL}/anime`, lastModified: now, changeFrequency: "daily", priority: 0.8 },
@@ -97,13 +99,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.7,
   }));
 
-  // ---- News articles ----
-  const newsUrls: MetadataRoute.Sitemap = (newsRes.data || []).map((article) => ({
-    url: `${SITE_URL}/feed/${article.slug}`,
-    lastModified: article.published_at ? new Date(article.published_at) : now,
-    changeFrequency: "monthly",
-    priority: 0.8,
-  }));
+  // ---- News articles, with their images so Google Images can find them ----
+  const newsUrls: MetadataRoute.Sitemap = (newsRes.data || []).map((article) => {
+    const image = article.cover_image || article.image_url;
+    return {
+      url: `${SITE_URL}/feed/${article.slug}`,
+      lastModified: article.published_at ? new Date(article.published_at) : now,
+      changeFrequency: "monthly",
+      priority: 0.8,
+      images: image && String(image).startsWith("http") ? [String(image)] : undefined,
+    };
+  });
 
   return [...staticUrls, ...listUrls, ...newsUrls, ...Array.from(titles.values())];
 }

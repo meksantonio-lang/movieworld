@@ -33,6 +33,7 @@ export default function Footer() {
             <h4 className="text-white font-bold uppercase tracking-widest mb-4">Explore</h4>
             <div className="flex flex-col gap-3 text-gray-400 text-sm font-medium">
               <Link href="/new" className="hover:text-purple-400 transition-colors">New This Week</Link>
+              <Link href="/reviews" className="hover:text-purple-400 transition-colors">Reviews</Link>
               <Link href="/feed" className="hover:text-purple-400 transition-colors">News Feed</Link>
               <Link href="/matchups" className="hover:text-purple-400 transition-colors">Matchups</Link>
               <Link href="/lists" className="hover:text-purple-400 transition-colors">Top Lists</Link>

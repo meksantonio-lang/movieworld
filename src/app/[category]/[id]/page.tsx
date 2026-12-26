@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import BookmarkButton from "@/components/BookmarkButton";
 import { getMediaDetails, getMediaCast, getMediaTrailer } from "@/lib/tmdb";
@@ -199,6 +200,19 @@ export default async function MediaPage({ params }: PageProps) {
         }
       : undefined;
 
+  // ✍️ Your review, attached directly to this movie or series
+  const reviewSchema = adminReview
+    ? {
+        "@type": "Review",
+        "name": `${title} review by Moviewrld`,
+        "author": { "@type": "Organization", "name": "Moviewrld", "url": SITE_URL },
+        "publisher": { "@type": "Organization", "name": "Moviewrld" },
+        "datePublished": adminReviewDate || undefined,
+        "reviewRating": reviewRating,
+        "reviewBody": adminReview,
+      }
+    : undefined;
+
   // 🔗 The official address of this page, and the breadcrumb trail for Google
   const canonicalCat = canonicalCategory(tmdbType, details, category);
   const canonicalUrl = `${SITE_URL}/${canonicalCat}/${mediaId}`;
@@ -229,7 +243,8 @@ export default async function MediaPage({ params }: PageProps) {
             "datePublished": fullReleaseDate !== "Unknown Date" ? fullReleaseDate : undefined,
             "genre": genres,
             "actor": structuredActors,
-            "aggregateRating": aggregateRating
+            "aggregateRating": aggregateRating,
+            "review": reviewSchema
           }),
         }}
       />
@@ -321,49 +336,28 @@ export default async function MediaPage({ params }: PageProps) {
             </div>
 
             <div className="bg-gradient-to-br from-purple-900/30 via-gray-900 to-gray-900 border border-purple-500/30 rounded-2xl p-6 md:p-8 shadow-xl">
-              
-              {/* 🤖 GOOGLE REVIEW SCHEMA INJECTION */}
-              <script
-                type="application/ld+json"
-                dangerouslySetInnerHTML={{
-                  __html: jsonLd({
-                    "@context": "https://schema.org",
-                    "@type": "Review",
-                    "name": `${title} review by Moviewrld`,
-                    "url": canonicalUrl,
-                    "itemReviewed": {
-                      "@type": tmdbType === "movie" ? "Movie" : "TVSeries",
-                      "name": title
-                    },
-                    "author": {
-                      "@type": "Organization",
-                      "name": "Moviewrld"
-                    },
-                    "datePublished": adminReviewDate || undefined,
-                    "reviewRating": reviewRating,
-                    "reviewBody": adminReview,
-                    "publisher": {
-                      "@type": "Organization",
-                      "name": "Moviewrld"
-                    }
-                  })
-                }}
-              />
-
               <div className="flex items-center gap-3 mb-4">
                 <span className="text-2xl">🌍</span>
-                <h3 className="text-xl md:text-2xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400 uppercase">
-                  Moviewrld Review
-                </h3>
+                <h2 className="text-xl md:text-2xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400 uppercase">
+                  Moviewrld Review: {title}
+                </h2>
               </div>
               
               <p className="text-gray-200 text-lg not-italic font-medium leading-relaxed whitespace-pre-wrap">
                 {adminReview}
               </p>
               
-              <p className="text-purple-400 text-xs font-bold uppercase tracking-widest mt-4 text-right">
-                — Official Editorial
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-3 mt-4">
+                <Link
+                  href="/reviews"
+                  className="text-xs font-bold text-purple-300 hover:text-pink-400 uppercase tracking-widest transition-colors"
+                >
+                  All Moviewrld reviews →
+                </Link>
+                <p className="text-purple-400 text-xs font-bold uppercase tracking-widest">
+                  — Official Editorial
+                </p>
+              </div>
             </div>
           </div>
         )}
